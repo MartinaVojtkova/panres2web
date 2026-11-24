@@ -1261,7 +1261,8 @@
             'has_predicted_phenotype': 'Predicted Phenotype',
             'has_mechanism_of_resistance': 'Resistance Mechanism',
             'translates_to': 'Translates To',
-            'member_of': 'Member Of'
+            'member_of': 'Member Of',
+            'is_ecoli_homolog': 'E. coli core homolog'
         };
 
         let messageInterval = null;
@@ -3776,23 +3777,6 @@
 
             // Protein entity: compact relationship hierarchy
             let correspondingGene = null;
-            if (isProtein && getLiteralBool(subject, 'is_ecoli_homolog')) {
-                html += `
-                    <div class="mb-4 bg-yellow-50 border border-yellow-300 rounded-lg p-4">
-                        <div class="text-sm font-semibold text-yellow-900 mb-1">E. coli core homolog</div>
-                        <p class="text-sm text-yellow-900 mb-2">
-                            This protein has at least 60% amino-acid identity, over at least 60% of the length of both
-                            proteins, to a protein of the <i>E. coli</i> soft-core genome (gene families present in more
-                            than 95% of 1,324 complete <i>E. coli</i> genomes; Tantoso et al. 2022). At this threshold it
-                            would fall into an <i>E. coli</i> soft-core gene family (CD-HIT-2D, 60% identity, 60% coverage).
-                        </p>
-                        <p class="text-sm text-yellow-900">
-                            Reads from <i>E. coli</i> core genes can therefore map to this gene, so in samples containing
-                            <i>E. coli</i>, read-based detection of it may not indicate an acquired resistance gene.
-                        </p>
-                    </div>
-                `;
-            }
             if (isProtein) {
                 html += `
                     <h3 class="text-base font-semibold text-gray-800 mb-2">Relationships</h3>
@@ -4717,6 +4701,20 @@
                     }
 
                     html += `
+                            </dd>
+                        </div>
+                    `;
+                    continue;
+                }
+
+                if (pred === 'is_ecoli_homolog') {
+                    const homolog = getLiteralBool(subject, 'is_ecoli_homolog');
+                    html += `
+                        <div class="py-2">
+                            <dt class="text-sm font-medium text-gray-600 mb-1">${predDisplay}</dt>
+                            <dd class="text-sm text-gray-800">
+                                ${homolog ? 'Yes' : 'No'}
+                                <div class="text-xs text-gray-500 mt-1">≥60% identity over ≥60% of the length to a protein of the <i>E. coli</i> soft-core genome</div>
                             </dd>
                         </div>
                     `;

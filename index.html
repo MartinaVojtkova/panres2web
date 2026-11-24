@@ -924,9 +924,10 @@
                     <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
                         <h3 class="text-lg font-semibold text-gray-800 mb-2">E. coli core homologs</h3>
                         <p class="text-sm text-gray-700 mb-2">
-                            Some functional metagenomics entries may resemble common E. coli genes rather than specific
-                            resistance determinants. These are marked as E. coli core homologs when the protein matches
-                            the soft-core E. coli genome at 60% identity and 60% coverage.
+                            Some entries resemble common E. coli genes rather than specific resistance determinants.
+                            These are marked as E. coli core homologs when the protein matches a protein of the E. coli
+                            soft-core genome (gene families in more than 95% of E. coli genomes) at 60% identity over
+                            60% of the length of both proteins.
                         </p>
                         <p class="text-sm text-gray-700">
                             The gene table excludes these by default, but you can include them or show only these entries
@@ -1234,9 +1235,7 @@
         };
         let selectedGeneIds = new Set();
 
-        // Optional human-readable PanGene aliases loaded from PanDisplayNames.tsv.
-        // Expected columns: PanGene<TAB>DisplayName
-        const DISPLAY_NAMES_PATH = 'PanDisplayNames.tsv';
+        // Human-readable PanGene aliases: the display_name of each PanGene in the ontology (panres2.json).
         const panGeneDisplayNames = new Map();
         const panGeneIdSet = new Set();
 
@@ -1244,10 +1243,6 @@
         // FASTA headers are expected to begin with the PanProtein ID, e.g. >PAN1.
         const PROTEIN_FASTA_PATH = 'panres_proteins.faa';
         const proteinSequences = new Map();
-
-        // Curated list of structure-cluster IDs whose HMM/MSA resources were removed.
-        const DISCARDED_HMMS_PATH = 'discarded_hmms.txt';
-        const discardedHmmIds = new Set();
 
         // Navigation history stack
         let navigationHistory = [];
@@ -1349,28 +1344,13 @@
             attachProteinSequences();
         }
 
-        function parsePanDisplayNames(tsvText) {
+        function loadPanDisplayNames() {
+            // display_name from the ontology; a gene without a name of its own has its PanRes ID as display name
             panGeneDisplayNames.clear();
-
-            const lines = tsvText.split(/\r?\n/).filter(line => line.trim().length > 0);
-            if (lines.length === 0) return;
-
-            const header = lines[0].split('\t');
-            const panGeneIndex = header.indexOf('PanGene');
-            const displayNameIndex = header.indexOf('DisplayName');
-
-            if (panGeneIndex === -1 || displayNameIndex === -1) {
-                throw new Error(`${DISPLAY_NAMES_PATH} must contain PanGene and DisplayName columns`);
-            }
-
-            for (let i = 1; i < lines.length; i++) {
-                const fields = lines[i].split('\t');
-                const panGene = (fields[panGeneIndex] || '').trim();
-                const displayName = (fields[displayNameIndex] || '').trim();
-
-                if (panGene && displayName) {
-                    panGeneDisplayNames.set(panGene, displayName);
-                }
+            for (const subject of Object.values(panresData.subjects)) {
+                const names = subject.properties && subject.properties['display_name'];
+                const name = names && names.length > 0 ? String(names[0].value).trim() : '';
+                if (name && name !== subject.id) panGeneDisplayNames.set(subject.id, name);
             }
         }
 
@@ -1398,16 +1378,14 @@
                 : htmlClass;
         }
 
-        // Load the large JSON, protein FASTA, and alias TSV concurrently.
+        // Load the ontology (panres2.json, made by owl2json.py) and the protein FASTA concurrently.
         async function loadData() {
             startLoadingMessages();
 
             try {
-                const [jsonResponse, proteinResponse, displayResponse, discardedHmmResponse] = await Promise.all([
+                const [jsonResponse, proteinResponse] = await Promise.all([
                     fetch('panres2.json', { cache: 'no-store' }),
-                    fetch(PROTEIN_FASTA_PATH, { cache: 'no-store' }),
-                    fetch(DISPLAY_NAMES_PATH, { cache: 'no-store' }).catch(() => null),
-                    fetch(DISCARDED_HMMS_PATH, { cache: 'no-store' }).catch(() => null)
+                    fetch(PROTEIN_FASTA_PATH, { cache: 'no-store' })
                 ]);
 
                 if (!jsonResponse.ok) {
@@ -1425,26 +1403,7 @@
                 parseProteinFasta(await proteinResponse.text());
                 attachProteinSequences();
 
-                if (displayResponse && displayResponse.ok) {
-                    parsePanDisplayNames(await displayResponse.text());
-                } else {
-                    panGeneDisplayNames.clear();
-                    if (displayResponse) {
-                        console.warn(`Could not load ${DISPLAY_NAMES_PATH}: HTTP ${displayResponse.status}`);
-                    }
-                }
-
-                discardedHmmIds.clear();
-                if (discardedHmmResponse && discardedHmmResponse.ok) {
-                    const discardedHmmText = await discardedHmmResponse.text();
-                    discardedHmmText
-                        .split(/\r?\n/)
-                        .map(line => line.trim())
-                        .filter(Boolean)
-                        .forEach(id => discardedHmmIds.add(id));
-                } else if (discardedHmmResponse) {
-                    console.warn(`Could not load ${DISCARDED_HMMS_PATH}: HTTP ${discardedHmmResponse.status}`);
-                }
+                loadPanDisplayNames();
 
                 buildLookupIndexes();
 
@@ -3430,9 +3389,8 @@
             const isStructureClusterPage =
                 (subject.types && subject.types.includes('PanStructureCluster')) ||
                 /^PANCL\d+_struct$/.test(id);
-            const hasHMM = isStructureClusterPage
-                ? !discardedHmmIds.has(id)
-                : false;
+            // Every structure cluster that is not discarded has an MSA and an HMM
+            const hasHMM = isStructureClusterPage && !isDiscarded(subject);
 
             // Save current state to navigation history before showing details
             const currentView = document.getElementById('listView').classList.contains('hidden') ? 'home' : 'list';
@@ -3818,6 +3776,23 @@
 
             // Protein entity: compact relationship hierarchy
             let correspondingGene = null;
+            if (isProtein && getLiteralBool(subject, 'is_ecoli_homolog')) {
+                html += `
+                    <div class="mb-4 bg-yellow-50 border border-yellow-300 rounded-lg p-4">
+                        <div class="text-sm font-semibold text-yellow-900 mb-1">E. coli core homolog</div>
+                        <p class="text-sm text-yellow-900 mb-2">
+                            This protein has at least 60% amino-acid identity, over at least 60% of the length of both
+                            proteins, to a protein of the <i>E. coli</i> soft-core genome (gene families present in more
+                            than 95% of 1,324 complete <i>E. coli</i> genomes; Tantoso et al. 2022). At this threshold it
+                            would fall into an <i>E. coli</i> soft-core gene family (CD-HIT-2D, 60% identity, 60% coverage).
+                        </p>
+                        <p class="text-sm text-yellow-900">
+                            Reads from <i>E. coli</i> core genes can therefore map to this gene, so in samples containing
+                            <i>E. coli</i>, read-based detection of it may not indicate an acquired resistance gene.
+                        </p>
+                    </div>
+                `;
+            }
             if (isProtein) {
                 html += `
                     <h3 class="text-base font-semibold text-gray-800 mb-2">Relationships</h3>

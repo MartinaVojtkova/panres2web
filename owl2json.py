@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
-Converts an OWL/RDF file to a simplified JSON format for use in static web applications.
-Automatically fetches the latest OWL file from the PanResOntology GitHub repository.
+Converts the PanRes ontology (OWL/RDF) to a simplified JSON format for the static web page.
+
+The web page needs only the ontology and the sequences: the ontology (with display names, E. coli homolog
+flags and discarded entries), the gene FASTA (embedded here) and the protein FASTA (loaded by the page).
+Usage: python owl2json.py [--owl panres_ontology.owl] [--genes panres_genes.fa] [--proteins panres_proteins.faa]
 """
 
 import json
 import rdflib
 from rdflib import URIRef, Literal
 from collections import defaultdict
+import argparse
 import sys
 import urllib.request
 import os
@@ -352,8 +356,16 @@ def convert_owl_to_json(owl_file, json_file):
 if __name__ == '__main__':
     print("=== PanRes OWL to JSON Converter ===\n")
 
-    if not os.path.exists(OWL_FILE):
-        print(f"OWL file not found: {OWL_FILE}")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--owl", default=OWL_FILE)
+    parser.add_argument("--genes", default=GENES_FASTA)
+    parser.add_argument("--proteins", default=PROTEINS_FASTA)
+    parser.add_argument("--out", default=JSON_OUTPUT)
+    args = parser.parse_args()
+    GENES_FASTA, PROTEINS_FASTA = args.genes, args.proteins
+
+    if not os.path.exists(args.owl):
+        print(f"OWL file not found: {args.owl}")
         sys.exit(1)
 
-    convert_owl_to_json(OWL_FILE, JSON_OUTPUT)
+    convert_owl_to_json(args.owl, args.out)

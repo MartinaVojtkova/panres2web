@@ -703,6 +703,16 @@
             opacity: 1;
             visibility: visible;
         }
+            /* Home page donuts: same size in all three boxes; the legend is HTML under the chart (collapsible) */
+        .donut-box { position: relative; height: 290px; }
+        .donut-legend { margin-top: 8px; font-size: 11px; color: #374151; }
+        .donut-legend ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 10px; list-style: none; margin: 0; padding: 0; }
+        .donut-legend li { display: flex; align-items: center; gap: 6px; cursor: pointer; min-width: 0; }
+        .donut-legend li span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .donut-legend li.off span:last-child { text-decoration: line-through; color: #9ca3af; }
+        .donut-legend .swatch { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+        .donut-legend button { margin-top: 6px; font-size: 11px; color: #1b7f58; background: none; border: 0; padding: 0; cursor: pointer; }
+        .donut-legend button:hover { text-decoration: underline; }
     </style>
 </head>
 <body class="bg-gray-50">
@@ -742,7 +752,7 @@
                     <div>
                         <div class="mb-3">
                             <h2 class="text-4xl font-semibold text-gray-800 leading-tight">PanRes</h2>
-                            <div class="text-sm font-semibold text-pink-600 tracking-wide mt-1">Version 2.2.0</div>
+                            <div class="text-sm font-semibold text-pink-600 tracking-wide mt-1">Version 3.0.0</div>
                         </div>
                         <p class="text-gray-600 text-sm">
                             PanRes (Pan Resistance) is a curated collection of genes conferring resistance to antibiotics,
@@ -758,13 +768,16 @@
                 <!-- Statistics Charts -->
                 <div class="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div class="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-lg border border-green-200">
-                        <canvas id="databasesChart" width="200" height="200"></canvas>
+                        <div class="donut-box"><canvas id="databasesChart"></canvas></div>
+                        <div id="databasesChartLegend" class="donut-legend"></div>
                     </div>
                     <div class="bg-gradient-to-br from-blue-50 to-blue-100 p-4 rounded-lg border border-blue-200">
-                        <canvas id="mechanismsChart" width="200" height="200"></canvas>
+                        <div class="donut-box"><canvas id="mechanismsChart"></canvas></div>
+                        <div id="mechanismsChartLegend" class="donut-legend"></div>
                     </div>
                     <div class="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg border border-purple-200">
-                        <canvas id="phenotypesChart" width="200" height="200"></canvas>
+                        <div class="donut-box"><canvas id="phenotypesChart"></canvas></div>
+                        <div id="phenotypesChartLegend" class="donut-legend"></div>
                     </div>
                 </div>
 
@@ -1438,14 +1451,16 @@
             // Chart colors
             const primaryColor = '#1b7f58';
             const accentColors = ['#e6aeb9', '#f2b4c0', '#9ed4c5', '#f0c987', '#b8a9d4', '#f7a8a4', '#a8d8ea', '#ffd79d', '#c7d9b7', '#d9c2e9', '#f6d6c1'];            // Mechanisms Chart - count genes per resistance mechanism
-            const mechanismCounts = {};
+            let mechanismCounts = {};
             panresData.categories.Mechanism.forEach(mechId => {
                 const relatedGenes = findRelatedGenes(mechId);
                 const mechSubject = getSubject(mechId);
                 mechanismCounts[mechSubject ? mechSubject.label : mechId] = relatedGenes.length;
             });
+            // largest first, as for the classes, so the collapsed legend shows the largest
+            mechanismCounts = Object.fromEntries(Object.entries(mechanismCounts).sort((a, b) => b[1] - a[1]));
 
-            new Chart(document.getElementById('mechanismsChart'), {
+            const mechanismsChart = new Chart(document.getElementById('mechanismsChart'), {
                 type: 'doughnut',
                 data: {
                     labels: Object.keys(mechanismCounts),
@@ -1458,12 +1473,9 @@
                 },
                 options: {
                     responsive: true,
-                    maintainAspectRatio: true,
+                    maintainAspectRatio: false,
                     plugins: {
-                        legend: {
-                            position: 'bottom',
-                            labels: { padding: 10, font: { size: 10 } }
-                        },
+                        legend: { display: false },
                         title: {
                             display: true,
                             text: 'Genes by Resistance Mechanism',
@@ -1475,14 +1487,15 @@
             });
 
             // Databases Chart - count genes per database
-            const databaseCounts = {};
+            let databaseCounts = {};
             panresData.categories.Database.forEach(dbId => {
                 const relatedGenes = findRelatedGenes(dbId);
                 const dbSubject = getSubject(dbId);
                 databaseCounts[dbSubject ? dbSubject.label : dbId] = relatedGenes.length;
             });
+            databaseCounts = Object.fromEntries(Object.entries(databaseCounts).sort((a, b) => b[1] - a[1]));
 
-            new Chart(document.getElementById('databasesChart'), {
+            const databasesChart = new Chart(document.getElementById('databasesChart'), {
                 type: 'doughnut',
                 data: {
                     labels: Object.keys(databaseCounts),
@@ -1495,12 +1508,9 @@
                 },
                 options: {
                     responsive: true,
-                    maintainAspectRatio: true,
+                    maintainAspectRatio: false,
                     plugins: {
-                        legend: {
-                            position: 'bottom',
-                            labels: { padding: 10, font: { size: 10 } }
-                        },
+                        legend: { display: false },
                         title: {
                             display: true,
                             text: 'Genes by Database',
@@ -1524,7 +1534,7 @@
                 .sort((a, b) => b[1] - a[1])
                 .slice(0, 8);
 
-            new Chart(document.getElementById('phenotypesChart'), {
+            const phenotypesChart = new Chart(document.getElementById('phenotypesChart'), {
                 type: 'doughnut',
                 data: {
                     labels: sortedClasses.map(c => c[0]),
@@ -1537,12 +1547,9 @@
                 },
                 options: {
                     responsive: true,
-                    maintainAspectRatio: true,
+                    maintainAspectRatio: false,
                     plugins: {
-                        legend: {
-                            position: 'bottom',
-                            labels: { padding: 10, font: { size: 10 } }
-                        },
+                        legend: { display: false },
                         title: {
                             display: true,
                             text: 'Top Resistance Classes',
@@ -1552,6 +1559,33 @@
                     }
                 }
             });
+
+            [databasesChart, mechanismsChart, phenotypesChart].forEach(chart => renderDonutLegend(chart));
+        }
+
+        // Legend under a home-page donut: the first DONUT_LEGEND_ITEMS items, the rest behind "Show all".
+        // Clicking an item hides or shows its segment (as the Chart.js legend did).
+        const DONUT_LEGEND_ITEMS = 6;
+        function renderDonutLegend(chart, expanded = false) {
+            const box = document.getElementById(chart.canvas.id + 'Legend');
+            const labels = chart.data.labels;
+            const colors = chart.data.datasets[0].backgroundColor;
+            const values = chart.data.datasets[0].data;
+            const shown = expanded ? labels.length : Math.min(DONUT_LEGEND_ITEMS, labels.length);
+            const items = labels.slice(0, shown).map((label, i) => `
+                <li data-i="${i}" class="${chart.getDataVisibility(i) ? '' : 'off'}" title="${escapeHtml(label)}: ${values[i]} genes">
+                    <span class="swatch" style="background:${colors[i % colors.length]}"></span><span>${escapeHtml(label)}</span>
+                </li>`).join('');
+            const more = labels.length > DONUT_LEGEND_ITEMS
+                ? `<button type="button">${expanded ? 'Show less' : `Show all (${labels.length})`}</button>` : '';
+            box.innerHTML = `<ul>${items}</ul>${more}`;
+            box.querySelectorAll('li').forEach(li => li.addEventListener('click', () => {
+                chart.toggleDataVisibility(+li.dataset.i);
+                chart.update();
+                li.classList.toggle('off');
+            }));
+            const btn = box.querySelector('button');
+            if (btn) btn.addEventListener('click', () => renderDonutLegend(chart, !expanded));
         }
 
         function getSubject(id) {

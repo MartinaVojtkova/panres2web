@@ -177,10 +177,21 @@ def convert_owl_to_json(owl_file, json_file):
     print(f"Found {len(subject_props)} subjects")
     print(f"Found {len(equivalences)} equivalence relationships")
 
+    # Follow chains of equivalences to their end (A = B and B = C: A and B both merge into C), so the result does
+    # not depend on the order the triples are read in; a cycle stops at the first repeat.
+    def final_canonical(name):
+        seen = {name}
+        while name in equivalences and equivalences[name] not in seen:
+            name = equivalences[name]
+            seen.add(name)
+        return name
+    equivalences = {alias: final_canonical(alias) for alias in equivalences}
+    equivalences = {alias: canonical for alias, canonical in equivalences.items() if alias != canonical}
+
     # Merge equivalent classes
     if equivalences:
         print("Merging equivalent classes...")
-        for alias, canonical in equivalences.items():
+        for alias, canonical in sorted(equivalences.items()):
             if alias in subject_props and canonical in subject_props:
                 # Merge properties from alias into canonical
                 for pred, values in subject_props[alias]['properties'].items():
